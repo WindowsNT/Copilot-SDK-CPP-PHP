@@ -91,18 +91,30 @@ struct COPILOT_SKILL
 
 class COPILOT_RAW;
 
+struct COPILOT_PROMO_BILLING
+{
+	std::string id;
+	int discount_percent = 0;
+	std::string endsAt;
+	std::string message;
+};
+
 struct COPILOT_BILLING
 {
+	COPILOT_PROMO_BILLING promo;
+	int discountPercent = 0;
 	int inputPrice = 0;
 	int outputPrice = 0;
-	int cachePrice = 0;
+	int cacheReadPrice = 0;
+	int cacheWritePrice = 0;
 	int batchSize = 0;
-	int contentMax = 0;
+	int maxPromptTokens = 0;
 };
 struct COPILOT_RAW_SDK_MODEL
 {
 	std::string id;
 	std::string fullname;
+	std::string vendor;
 	bool SupportsVision = false;
 	bool SupportsImageGeneration = false;
 	std::vector<std::string> supportedvisionmediatypes;
@@ -1080,6 +1092,8 @@ public:
 			hEventTray = 0;
 			return;
 		}
+		if (hEventTray)
+			return;
 		hEventTray = CreateEvent(0, 0, 0, 0);
 
 	
@@ -1110,7 +1124,7 @@ public:
 					{
 						current = q;
 						std::wstring tip = L"Copilot Quota: ";
-						tip += std::to_wstring(q.usedRequests) + L"/" + std::to_wstring(q.entitlementRequests) + L" (" + std::to_wstring((int)(q.remainingPercentage)) + L"%)";
+						tip += std::to_wstring(q.usedRequests) + L"/" + std::to_wstring(q.entitlementRequests);
 						wcscpy_s(nda.szTip, tip.c_str());
 						// Show as balloon tip
 						nda.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_INFO;
@@ -1132,6 +1146,18 @@ public:
 #endif
 
 #ifdef _WIN32
+
+	void AutoSizeLVColumn(HWND hL, int j)
+	{
+		SendMessage(hL, LVM_SETCOLUMNWIDTH, j, LVSCW_AUTOSIZE);
+		int a1 = ListView_GetColumnWidth(hL, j);
+		SendMessage(hL, LVM_SETCOLUMNWIDTH, j, LVSCW_AUTOSIZE_USEHEADER);
+		int a2 = ListView_GetColumnWidth(hL, j);
+		if (a1 > a2)
+			SendMessage(hL, LVM_SETCOLUMNWIDTH, j, LVSCW_AUTOSIZE);
+	}
+
+
 	void ShowStatus(HWND hParent, COPILOT_RAW_STATUS* u = 0)
 	{
 		auto st = u ? *u : Status();
@@ -1187,8 +1213,8 @@ public:
 		if (st.Installed)
 		{
 			footer += L"Copilot <a href=\"https://github.com/settings/copilot/features\">account</a>";
-			footer += L", <a href=\"https://github.com/settings/models\">models";
-			footer += L"</a>, <a href=\"https://github.com/settings/connections/applications";
+//			footer += L", <a href=\"https://github.com/settings/models\">models";
+			footer += L" <a href=\"https://github.com/settings/connections/applications";
 			footer += L"\">authorized applications</a>";
 			footer += L".\r\n";
 			footer += L"<a href=\"https://www.turbo-play.com/copilot.php\">Learn more</a>. ";
@@ -1205,6 +1231,12 @@ public:
 			{
 				buttons[nid].pszButtonText = L"Authenticate";
 				buttons[nid].nButtonID = 102;
+				nid++;
+			}
+			if (1)
+			{
+				buttons[nid].pszButtonText = L"Models";
+				buttons[nid].nButtonID = 103;
 				nid++;
 			}
 			buttons[nid].pszButtonText = L"Close";
@@ -1240,6 +1272,116 @@ public:
 							CopReturnedToken(token);
 							return S_OK;
 						}
+					}
+					if (id == 103)
+					{
+						// Show more about the models
+// Style: WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME |
+//        WS_MINIMIZEBOX | WS_MAXIMIZEBOX | DS_SETFONT | DS_CENTER  = 0x90CF0840
+// Item : WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS = 0x50010009
+//        ExStyle WS_EX_CLIENTEDGE (0x200)
+						alignas(4) const char res[] =
+							// --- DLGTEMPLATE ---
+							"\x40\x08\xCF\x90"          // style
+							"\x00\x00\x00\x00"          // ex style
+							"\x01\x00"                  // 1 control
+							"\x00\x00\x00\x00"          // x, y
+							"\xF4\x01\x2C\x01"          // cx = 500, cy = 300
+							"\x00\x00"                  // no menu
+							"\x00\x00"                  // default class
+							"\x00\x00"                  // title (empty)
+							"\x0A\x00"                  // font size 10
+							"\x54\x00\x61\x00\x68\x00\x6F\x00\x6D\x00\x61\x00\x00\x00" // "Tahoma"
+
+							// --- ListView (offset 40, DWORD aligned) ---
+							"\x09\x00\x01\x50"          // style
+							"\x00\x02\x00\x00"          // ex style: WS_EX_CLIENTEDGE
+							"\x00\x00\x00\x00"          // x, y
+							"\x2C\x01\xC8\x00"          // cx, cy
+							"\x85\x03"                  // ID 901
+							"\x53\x00\x79\x00\x73\x00\x4C\x00\x69\x00\x73\x00\x74\x00\x56\x00\x69\x00\x65\x00\x77\x00\x33\x00\x32\x00\x00\x00" // "SysListView32"
+							"\x00\x00"                  // title (empty)
+							"\x00\x00";                 // no creation data
+
+						// χρήση:
+						// DialogBoxIndirectParam(GetModuleHandle(0), (LPCDLGTEMPLATEW)res, hh, DlgProc, (LPARAM)&data);
+						auto st = p->CopilotModels();
+						struct ZZ
+						{
+							COPILOT_RAW* p = 0;
+							std::vector<COPILOT_RAW_SDK_MODEL> models;
+						};
+						ZZ zz;
+						zz.p = p;
+						zz.models = st;
+						DialogBoxIndirectParam(GetModuleHandle(0), (LPCDLGTEMPLATEW)res, hwnd, [](HWND hh , UINT mm, WPARAM ww , LPARAM ll) -> INT_PTR
+							{
+								ZZ* st = (ZZ*)GetWindowLongPtr(hh, GWLP_USERDATA);
+								if (mm == WM_INITDIALOG)
+								{
+									SetWindowLongPtr(hh, GWLP_USERDATA, ll);
+									st = (ZZ*)ll;
+									auto hList = GetDlgItem(hh, 901);
+									ListView_SetExtendedListViewStyle(hList, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
+									std::vector<std::wstring> ColumnsToInsert = { L"Vendor",L"Model",L"Vision",L"Reasoning",L"Structured",L"Input Tokens",L"Output Tokens",L"Discount"};
+									for (size_t i = 0; i < ColumnsToInsert.size(); i++)
+									{
+										LVCOLUMN lvc = {};
+										lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+										lvc.cx = 100;
+										lvc.pszText = (LPWSTR)ColumnsToInsert[i].c_str();
+										lvc.iSubItem = (int)i;
+										ListView_InsertColumn(hList, (int)i, &lvc);
+									}
+									for (size_t i = 0; i < st->models.size(); i++)
+									{
+										auto& m = st->models[i];
+										std::wstring supports_vision = m.SupportsVision ? L"Yes" : L"No";
+										std::wstring supports_reasoning = m.reasoningEffort ? L"Yes" : L"No";
+										std::wstring supports_structured = m.structured_outputs ? L"Yes" : L"No";
+										std::vector<std::wstring> row = {
+											tou(m.vendor.c_str()),tou(m.fullname.c_str()),
+											supports_vision,supports_reasoning,
+											supports_structured,
+											std::to_wstring(m.Billing.inputPrice),
+											std::to_wstring(m.Billing.outputPrice),
+											std::to_wstring(m.Billing.promo.discount_percent)
+										};
+										LVITEM lvi = {};
+										lvi.mask = LVIF_TEXT;
+										lvi.iItem = (int)i;
+										for (size_t j = 0; j < row.size(); j++)
+										{
+											lvi.iSubItem = (int)j;
+											lvi.pszText = (LPWSTR)row[j].c_str();
+											if (j == 0)
+												ListView_InsertItem(hList, &lvi);
+											else
+												ListView_SetItem(hList, &lvi);
+										}
+									}
+									for (size_t i = 0; i < ColumnsToInsert.size(); i++)
+										st->p->AutoSizeLVColumn(hList, (int)i);
+
+									SendMessage(hh, WM_SIZE, 0, 0);
+								}
+								if (mm == WM_SIZE)
+								{
+									auto hList = GetDlgItem(hh, 901);
+									RECT rc;
+									GetClientRect(hh, &rc);
+									SetWindowPos(hList, 0, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOZORDER);
+									return 0;
+								}
+
+								if (mm == WM_CLOSE)
+								{
+									EndDialog(hh, 0);
+									return 0;
+								}
+								return 0;
+							}, (LPARAM)&zz);
+
 					}
 					if (id == IDCANCEL)
 						return S_OK;
@@ -1372,7 +1514,7 @@ nlohmann::json AuthStatus()
 		return r;
 	}
 
-	auto Quota2()
+	std::map<std::string, COPILOT_RAW_QUOTA> Quota2()
 	{
 		std::map<std::string, COPILOT_RAW_QUOTA> qx;
 		auto j = Quota();
@@ -2161,6 +2303,8 @@ nlohmann::json AuthStatus()
 				COPILOT_RAW_SDK_MODEL m;
 				m.id = item["id"].get<std::string>();
 				m.fullname = item["name"].get<std::string>();
+				if (item.contains("vendor"))
+					m.vendor = item["vendor"].get<std::string>();
 				if (item.contains("capabilities") && item["capabilities"].contains("limits"))
 				{
 					auto& capabilities = item["capabilities"];
@@ -2218,11 +2362,24 @@ nlohmann::json AuthStatus()
 					// billing multiplier
 					if (item.contains("billing") && item["billing"].contains("tokenPrices"))
 					{
+						// discountPercent
+						if (item["billing"].contains("discountPercent")) m.Billing.discountPercent = item["billing"]["discountPercent"].get<int>();
 						if (item["billing"]["tokenPrices"].contains("inputPrice")) m.Billing.inputPrice = item["billing"]["tokenPrices"]["inputPrice"].get<int>();
 						if (item["billing"]["tokenPrices"].contains("outputPrice")) m.Billing.outputPrice = item["billing"]["tokenPrices"]["outputPrice"].get<int>();
-						if (item["billing"]["tokenPrices"].contains("cachePrice")) m.Billing.cachePrice = item["billing"]["tokenPrices"]["cachePrice"].get<int>();
+						if (item["billing"]["tokenPrices"].contains("cacheReadPrice")) m.Billing.cacheReadPrice = item["billing"]["tokenPrices"]["cacheReadPrice"].get<int>();
+						if (item["billing"]["tokenPrices"].contains("cacheWritePrice")) m.Billing.cacheWritePrice = item["billing"]["tokenPrices"]["cacheWritePrice"].get<int>();
 						if (item["billing"]["tokenPrices"].contains("batchSize")) m.Billing.batchSize = item["billing"]["tokenPrices"]["batchSize"].get<int>();
-						if (item["billing"]["tokenPrices"].contains("contentMax")) m.Billing.contentMax = item["billing"]["tokenPrices"]["contentMax"].get<int>();
+						if (item["billing"]["tokenPrices"].contains("maxPromptTokens")) m.Billing.maxPromptTokens = item["billing"]["tokenPrices"]["maxPromptTokens"].get<int>();
+						if (item["billing"].contains("promo"))
+						{
+							auto& promo = item["billing"]["promo"];
+							if (promo.contains("id")) m.Billing.promo.id = promo["id"].get<std::string>();
+							if (promo.contains("message")) m.Billing.promo.message = promo["message"].get<std::string>();
+							// endsAt
+							if (promo.contains("endsAt")) m.Billing.promo.endsAt = promo["endsAt"].get<std::string>();
+							// discountPercent
+							if (promo.contains("discountPercent")) m.Billing.promo.discount_percent = promo["discountPercent"].get<int>();
+						}
 					}
 				}
 				models.push_back(m);
