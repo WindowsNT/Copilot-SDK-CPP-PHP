@@ -2554,12 +2554,19 @@ nlohmann::json AuthStatus()
 				COPILOT_RAW_QUOTA q;
 				for (auto wh : { "chat","completions","premium_interactions" })
 				{
-					q.entitlementRequests = j["result"]["quotaSnapshots"][wh]["entitlementRequests"].get<int>();
-					q.overage = j["result"]["quotaSnapshots"][wh]["overage"].get<int>();
-					q.usedRequests = j["result"]["quotaSnapshots"][wh]["usedRequests"].get<int>();
-					q.remainingPercentage = j["result"]["quotaSnapshots"][wh]["remainingPercentage"].get<float>();
-					q.overageAllowedWithExhaustedQuota = j["result"]["quotaSnapshots"][wh]["overageAllowedWithExhaustedQuota"].get<bool>();
-					q.resetDate = j["result"]["quotaSnapshots"][wh]["resetDate"].get<std::string>();
+					auto& w = j["result"]["quotaSnapshots"][wh];
+					if (w.contains("entitlementRequests"))
+						q.entitlementRequests = w["entitlementRequests"].get<int>();
+					if (w.contains("overage"))
+						q.overage = w["overage"].get<int>();
+					if (w.contains("usedRequests"))
+						q.usedRequests = w["usedRequests"].get<int>();
+					if (w.contains("remainingPercentage"))
+						q.remainingPercentage = w["remainingPercentage"].get<float>();
+					if (w.contains("overageAllowedWithExhaustedQuota"))
+						q.overageAllowedWithExhaustedQuota = w["overageAllowedWithExhaustedQuota"].get<bool>();
+					if (w.contains("resetDate"))
+						q.resetDate = w["resetDate"].get<std::string>();
 					s.quota[wh] = q;
 				}
 			}
